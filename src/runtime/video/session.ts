@@ -1,6 +1,7 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/06/02.
 
 import type { VideoHook } from "./hook";
+import { shownPixels } from "./overlay";
 import {
   AHEAD,
   fire,
@@ -29,16 +30,18 @@ export interface AttachArgs {
 }
 
 export function newVideoState(video: HTMLVideoElement, cv: HTMLCanvasElement): VideoState {
+  const ctx = cv.getContext("2d")!;
+  // Scaling a video frame with the canvas default filter is visibly softer than the element's own scaler.
+  ctx.imageSmoothingQuality = "high";
   return {
     meta: undefined,
     cv,
-    ctx: cv.getContext("2d")!,
+    ctx,
     paused: !(video.autoplay || !video.paused),
     currentTime: 0,
     ended: false,
     lastDrawnIdx: -1,
     dead: false,
-    objectFit: window.getComputedStyle(video).objectFit || "fill",
     readyState: HAVE_NOTHING,
     networkState: NETWORK_EMPTY,
     seeking: false,
@@ -67,7 +70,10 @@ export async function openSession(hook: VideoHook, args: AttachArgs): Promise<Vi
   fire(video, "loadstart");
   let res: Response;
   try {
-    const q = native ? "" : `&w=${state.cv.width}&h=${state.cv.height}&fit=${encodeURIComponent(state.objectFit)}`;
+    // Decode at the element's on-screen pixels, so static boxes open at final res without a reattach round.
+    const shown = shownPixels(video);
+    const fit = window.getComputedStyle(video).objectFit || "fill";
+    const q = native ? "" : `&w=${shown.width}&h=${shown.height}&fit=${encodeURIComponent(fit)}`;
     res = await fetch(`${SCHEME}open?src=${encodeURIComponent(src)}&fps=${fps}${q}`);
   } catch (e) {
     return failOpen(video, state, {
@@ -123,6 +129,9 @@ export async function openSession(hook: VideoHook, args: AttachArgs): Promise<Vi
       fire(video, "playing");
     }
   }
-  hook.cache.prefetch(state, 1, AHEAD);
+  // Native re-attach resumes mid-clip; warm only fresh opens, or the 1..AHEAD prefetch fights the paints' position.
+  if (!native) {
+    hook.cache.prefetch(state, 1, AHEAD);
+  }
   return state;
 }

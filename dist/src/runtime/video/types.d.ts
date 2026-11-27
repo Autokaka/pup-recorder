@@ -46,7 +46,6 @@ export interface VideoState {
     ended: boolean;
     lastDrawnIdx: number;
     dead: boolean;
-    objectFit: string;
     readyState: number;
     networkState: number;
     seeking: boolean;

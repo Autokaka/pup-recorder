@@ -49,6 +49,7 @@ export async function makeCLI(options: CLIOptions) {
     .option("--ignore-certificate-errors", shape.ignoreCertificateErrors.description, d.ignoreCertificateErrors)
     .option("--window-tolerant", shape.windowTolerant.description, d.windowTolerant)
     .option("--window-timeout <number>", shape.windowTimeout.description, `${d.windowTimeout}`)
+    .option("--headers <json>", shape.headers.description)
     .action(async (source: string, opts) => {
       try {
         await options.run(normalizeSource(source), {
@@ -67,6 +68,7 @@ export async function makeCLI(options: CLIOptions) {
           windowTolerant: opts.windowTolerant ?? d.windowTolerant,
           windowTimeout: noerr(parseNumber, d.windowTimeout)(opts.windowTimeout),
           screenshots: parseArray(parseNumber)(opts.screenshots),
+          headers: opts.headers ? shape.headers.parse(JSON.parse(opts.headers)) : d.headers,
         });
       } catch (e) {
         logger.fatal(e);

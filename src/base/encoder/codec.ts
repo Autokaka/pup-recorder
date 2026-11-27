@@ -4,7 +4,6 @@ import { ok } from "node:assert";
 import {
   AV_PIX_FMT_BGRA,
   AV_PIX_FMT_YUVA420P,
-  type AVPixelFormat,
   Codec,
   CodecContext,
   FF_DECODER_PNG,
@@ -12,8 +11,8 @@ import {
   type Frame,
   type Packet,
   SoftwareScaleContext,
-  SWS_BILINEAR,
 } from "node-av";
+import { AVCOL_PRI_BT709, AVCOL_RANGE_MPEG, AVCOL_SPC_BT709, AVCOL_TRC_BT709 } from "node-av/constants";
 import { makeFrame, makePacket } from "./misc";
 
 export class CodecState implements Disposable {
@@ -33,6 +32,10 @@ export class CodecState implements Disposable {
     this._png = png;
     this.src = makeFrame(width, height, AV_PIX_FMT_BGRA);
     this.dst = makeFrame(width, height, AV_PIX_FMT_YUVA420P);
+    this.dst.colorSpace = AVCOL_SPC_BT709;
+    this.dst.colorPrimaries = AVCOL_PRI_BT709;
+    this.dst.colorTrc = AVCOL_TRC_BT709;
+    this.dst.colorRange = AVCOL_RANGE_MPEG;
     this.pkt = makePacket();
   }
 
@@ -63,17 +66,10 @@ export class CodecState implements Disposable {
 
   get sws() {
     if (!this._sws) {
+      // Left uninitialized so scaleFrame sets up from the frames' own tags; sws_getContext always converts BT.601.
       const sws = new SoftwareScaleContext();
-      const fmt = this.src.format as AVPixelFormat;
-      sws.getContext(
-        this.src.width,
-        this.src.height,
-        fmt,
-        this.src.width,
-        this.src.height,
-        AV_PIX_FMT_YUVA420P,
-        SWS_BILINEAR,
-      );
+      sws.allocContext();
+      sws.setOption("sws_flags", "bilinear");
       this._sws = sws;
     }
     return this._sws;

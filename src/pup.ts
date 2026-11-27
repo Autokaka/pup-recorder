@@ -67,6 +67,9 @@ async function runPupApp(source: string, render: RenderOptions) {
   if (render.screenshots.length > 0) {
     args.push(`--screenshots`, render.screenshots.join(","));
   }
+  if (Object.keys(render.headers).length > 0) {
+    args.push(`--headers`, JSON.stringify(render.headers));
+  }
 
   return runElectronApp({ args });
 }
@@ -96,6 +99,7 @@ export async function pup(source: string, options: Partial<PupOptions>): Promise
     windowTolerant: options.windowTolerant ?? d.windowTolerant,
     windowTimeout: options.windowTimeout ?? d.windowTimeout,
     screenshots: options.screenshots ?? d.screenshots,
+    headers: options.headers ?? d.headers,
     outFiles,
   };
 

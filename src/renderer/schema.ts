@@ -27,6 +27,9 @@ export const renderSchema = z.object({
   windowTolerant: z.boolean().describe("Fall back to dom-ready if warmup load times out"),
   windowTimeout: z.number().describe("Window load timeout in seconds"),
   screenshots: z.array(z.number()).describe("Second marks to dump frame bitmaps as PNG"),
+  headers: z
+    .record(z.string(), z.string())
+    .describe("Request headers (JSON object) added to requests same-origin with the source, subresources included"),
 });
 
 export type RenderOptions = z.infer<typeof renderSchema>;
@@ -67,4 +70,5 @@ export const defaultRenderOptions: RenderOptions = {
   windowTolerant: false,
   windowTimeout: DEFAULT_WINDOW_TIMEOUT,
   screenshots: [],
+  headers: {},
 };

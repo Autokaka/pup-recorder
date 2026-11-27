@@ -38,14 +38,14 @@ export function attachAudioListeners({ wc, encoder, getVideoTimeMs, onError }: A
     }
   };
 
-  const onChunk = async (_e: unknown, buffer: Buffer) => {
+  const onChunk = async (_e: unknown, pcm: ArrayBufferView) => {
     // Page-world code owns this channel, so treat its payload as input: wrong size means it is not our worklet's PCM.
-    const bytes = ArrayBuffer.isView(buffer) ? buffer.byteLength : 0;
+    const bytes = ArrayBuffer.isView(pcm) ? pcm.byteLength : 0;
     if (bytes === 0 || bytes > MAX_CHUNK_BYTES || bytes % 8 !== 0) {
       return;
     }
     try {
-      await encoder.encodeAudio(buffer);
+      await encoder.encodeAudio(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength));
     } catch (error) {
       onError(error as Error);
     }

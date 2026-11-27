@@ -107,7 +107,7 @@ export function buildAlphaChannelInfoSEI(): Buffer {
   };
 
   writeBits(0, 1); // alpha_channel_cancel_flag
-  writeBits(0, 3); // alpha_channel_use_idc (0 = unspecified/premultiplied; matches x265 ENABLE_ALPHA)
+  writeBits(0, 3); // alpha_channel_use_idc (0 = straight: primary samples are multiplied by alpha when blended)
   writeBits(0, 3); // alpha_channel_bit_depth_minus8
   writeBits(0, 9); // alpha_transparent_value
   writeBits(255, 9); // alpha_opaque_value

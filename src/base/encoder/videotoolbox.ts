@@ -6,6 +6,9 @@ import { AV_PIX_FMT_BGRA, AVCOL_RANGE_JPEG } from "node-av/constants";
 import { drainPackets, makePacket, openVideoCtx } from "./misc";
 import type { FormatMuxer } from "./muxer";
 
+// Prefix SEI header (type 39, tid 1) + alpha_channel_info payload type 165, size 4.
+const ALPHA_SEI = Buffer.from([0x4e, 0x01, 0xa5, 0x04]);
+
 export interface HwVideoEncoderOptions {
   width: number;
   height: number;
@@ -52,6 +55,7 @@ export class VideoToolboxEncoder implements Disposable {
     // Partial-construction safety: stack disposes ctx/pkt if a later step throws; move() disowns on success.
     using stack = new DisposableStack();
     stack.use(ctx);
+    ctx.extraData = VideoToolboxEncoder.straightAlpha(ctx.extraData);
     const pkt = stack.use(makePacket());
     const stream = muxer.addStream(ctx, "hvc1");
     stack.move();
@@ -73,6 +77,17 @@ export class VideoToolboxEncoder implements Disposable {
   [Symbol.dispose](): void {
     this._pkt.free();
     this._ctx.freeContext();
+  }
+
+  /** VideoToolbox labels alpha premultiplied (alpha_channel_use_idc 1); the pipeline feeds it straight pixels (idc 0). */
+  private static straightAlpha(extraData: Buffer | null): Buffer | null {
+    const at = extraData?.indexOf(ALPHA_SEI) ?? -1;
+    if (!extraData || at < 0) {
+      throw new Error("vtEnc: no alpha_channel_info SEI in extradata");
+    }
+    const patched = Buffer.from(extraData);
+    patched[at + ALPHA_SEI.length] = patched[at + ALPHA_SEI.length]! & ~0x70;
+    return patched;
   }
 
   private drain(muxer: FormatMuxer): Promise<void> {

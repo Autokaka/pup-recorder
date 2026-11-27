@@ -1,7 +1,7 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/06/02.
 
 import type { VideoHook } from "./hook";
-import { fitRect, syncOverlay } from "./overlay";
+import { backingRect, overlayScale, syncOverlay } from "./overlay";
 import { AHEAD, fire, type VideoFrameMeta, type VideoState } from "./types";
 
 function fireFrameCallbacks(state: VideoState): void {
@@ -50,7 +50,7 @@ async function paint(hook: VideoHook, video: HTMLVideoElement, state: VideoState
     }
   }
   const cv = state.cv;
-  const r = fitRect(bm.width, bm.height, cv.width, cv.height, state.objectFit);
+  const r = backingRect(bm, cv);
   state.ctx.clearRect(0, 0, cv.width, cv.height);
   state.ctx.drawImage(bm, r[0], r[1], r[2], r[3]);
   state.lastDrawnIdx = idx;
@@ -71,21 +71,32 @@ export function advance(hook: VideoHook, timestampMs: number): Promise<unknown> 
     if (!state || state.dead) {
       return;
     }
-    // A backing-store resize (animated container) wipes the canvas; force a redraw even on an unchanged frame idx.
+    // The element outgrew the downscaled decode: swap to native in the background, keeping the old frame painting.
+    if (
+      state.meta &&
+      state.meta.frameWidth < state.meta.width &&
+      !hook.attaching.has(video) &&
+      !hook.isUpgrading(video) &&
+      overlayScale(state.cv, state.meta.frameWidth, state.meta.frameHeight) > 1.05
+    ) {
+      hook.upgrade(video, state);
+    }
+    // Stall the tick while a re-attach opens, or the resize-wiped canvas is captured as blank frames.
+    if (!state.meta && hook.attaching.has(video)) {
+      ps.push(hook.attaching.get(video)!.then(() => undefined));
+      return;
+    }
     if (syncOverlay(video, state.cv)) {
       state.lastDrawnIdx = -1;
     }
     if (!state.meta) {
       return;
     }
-    // Element grew past the decoded (downscaled) res → re-decode at native, one-shot (covers zoom).
-    if (
-      state.meta.frameWidth < state.meta.width &&
-      state.cv.width > state.meta.frameWidth * 1.05 &&
-      !hook.attaching.has(video)
-    ) {
-      hook.reattach(video, state);
-      return;
+    // Backing store = decode resolution for the session's life (one set per attach; CSS scales the rest).
+    if (state.cv.width !== state.meta.frameWidth || state.cv.height !== state.meta.frameHeight) {
+      state.cv.width = state.meta.frameWidth;
+      state.cv.height = state.meta.frameHeight;
+      state.lastDrawnIdx = -1;
     }
     if (!state.paused && !state.ended) {
       state.currentTime += dt * (video.playbackRate || 1);

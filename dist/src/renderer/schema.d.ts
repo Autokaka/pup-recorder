@@ -21,6 +21,7 @@ export declare const renderSchema: z.ZodObject<{
     windowTolerant: z.ZodBoolean;
     windowTimeout: z.ZodNumber;
     screenshots: z.ZodArray<z.ZodNumber>;
+    headers: z.ZodRecord<z.ZodString, z.ZodString>;
 }, z.core.$strip>;
 export type RenderOptions = z.infer<typeof renderSchema>;
 export type ConsoleCallback = (level: string, message: string) => void;

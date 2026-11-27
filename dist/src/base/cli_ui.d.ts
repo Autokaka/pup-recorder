@@ -17,7 +17,7 @@ export declare class ProgressBar {
     updatePercent(pct: number): void;
     clear(): void;
     redraw(): void;
-    log(line: string): void;
+    log(...messages: unknown[]): void;
     finish(line: string): void;
     private render;
 }

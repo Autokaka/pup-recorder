@@ -12,6 +12,9 @@ import {
 } from "node-av";
 import {
   AV_CODEC_FLAG_GLOBAL_HEADER,
+  AVCOL_PRI_BT709,
+  AVCOL_SPC_BT709,
+  AVCOL_TRC_BT709,
   type AVColorRange,
   AVERROR_EAGAIN,
   AVERROR_EOF,
@@ -51,6 +54,10 @@ export async function openVideoCtx(opts: VideoCtxOptions, label: string): Promis
   ctx.gopSize = opts.fps * 2;
   ctx.bitRate = BigInt(opts.bitrate);
   ctx.setFlags(AV_CODEC_FLAG_GLOBAL_HEADER);
+  // Chromium paints sRGB and every player reads untagged HD video as BT.709; say so instead of leaving it to guess.
+  ctx.colorSpace = AVCOL_SPC_BT709;
+  ctx.colorPrimaries = AVCOL_PRI_BT709;
+  ctx.colorTrc = AVCOL_TRC_BT709;
   if (opts.codecTag) {
     ctx.codecTag = opts.codecTag;
   }

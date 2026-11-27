@@ -19,7 +19,7 @@ export async function probe(src: string): Promise<ProbeResult> {
   if (!stream) {
     throw new Error("probe: no video stream");
   }
-  const duration = d.duration > 0 ? d.duration : 0;
+  const duration = Number.isFinite(d.duration) ? Math.max(d.duration, 0) : 0;
   const tb = stream.timeBase.num / stream.timeBase.den;
   using dec = await Decoder.create(stream, { threadCount: 1 });
   let leadGap = 0;

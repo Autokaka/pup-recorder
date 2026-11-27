@@ -18,7 +18,7 @@ await $`${tsc}`;
 
 const common: Options = {
   silent: true,
-  target: "node20",
+  target: "node22",
   shims: true,
   external: Object.keys(dependencies),
   sourcemap: "inline",
@@ -42,9 +42,18 @@ await chmod("dist/cli.js", 0o755);
 
 await build({
   ...common,
-  entry: ["src/app.ts", "src/runtime/preload.ts"],
+  entry: ["src/app.ts"],
   format: "cjs",
   outDir: "dist",
+});
+
+// Sandboxed preloads can only require electron, so this one entry goes without the source-map-support banner.
+await build({
+  ...common,
+  entry: ["src/runtime/preload.ts"],
+  format: "cjs",
+  banner: {},
+  outDir: "dist/runtime",
 });
 
 // Page-world hooks: self-contained iife, no banner — they are injected as text and have no module loader.

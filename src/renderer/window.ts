@@ -1,14 +1,16 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/02/27.
 
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BrowserWindow } from "electron";
+import { BrowserWindow, ipcMain } from "electron";
 import { pupPkgRoot, pupPreload } from "../base/constants";
+import { proxiedUrl } from "../base/inner_proxy";
 import { logger } from "../base/logging";
 import { useRetry } from "../base/retry";
 import { sleep } from "../base/timing";
-import { AUDIO_ARG, WORLD_ARG, type WorldMode } from "../runtime/world";
-import { proxiedUrl, setInterceptor, unsetInterceptor } from "./network";
-import { createStegoURL } from "./protocol";
+import { AUDIO_ARG, WORLD_ARG, WORLD_CHANNEL, type WorldMode } from "../runtime/world";
+import { setInterceptor, unsetInterceptor } from "./network";
+import { createStegoURL, serveStego } from "./protocol";
 import type { IPCRenderOptions } from "./schema";
 
 const TAG = "[Window]";
@@ -105,9 +107,13 @@ const WORLD_SCRIPTS: Record<WorldMode, string> = {
   audio: join(pupPkgRoot, "dist", "runtime", "audio.global.js"),
 };
 
-function pickWorldScript(renderer: IPCRenderOptions): string {
-  const mode: WorldMode = renderer.deterministic ? "shoot" : renderer.withAudio ? "audio" : "render";
-  return WORLD_SCRIPTS[mode];
+// The sandboxed preload cannot read files, so main serves the bundle; hasOwn keeps a compromised renderer off prototype keys.
+ipcMain.on(WORLD_CHANNEL, (event, mode: WorldMode) => {
+  event.returnValue = Object.hasOwn(WORLD_SCRIPTS, mode) ? readFileSync(WORLD_SCRIPTS[mode], "utf-8") : "";
+});
+
+function pickWorldMode(renderer: IPCRenderOptions): WorldMode {
+  return renderer.deterministic ? "shoot" : renderer.withAudio ? "audio" : "render";
 }
 
 async function openWindow({ source, renderer, tolerant, signal, onCreated }: WindowOptions): Promise<BrowserWindow> {
@@ -133,14 +139,12 @@ async function openWindow({ source, renderer, tolerant, signal, onCreated }: Win
       backgroundThrottling: false,
       // Carries the bridge preload into the target iframe; node stays off, as nodeIntegration keeps its false default.
       nodeIntegrationInSubFrames: true,
-      // Electron sandboxes preloads by default, which breaks their bundled requires; the OS sandbox is off regardless.
-      sandbox: false,
       webSecurity: !renderer.disableWebSecurity,
       // The wrapper is a secure scheme, so it upgrades the target to https and every http subresource it owns turns mixed.
       allowRunningInsecureContent: true,
       experimentalFeatures: true,
       preload: pupPreload,
-      additionalArguments: [`${WORLD_ARG}${pickWorldScript(renderer)}`, ...(renderer.withAudio ? [AUDIO_ARG] : [])],
+      additionalArguments: [`${WORLD_ARG}${pickWorldMode(renderer)}`, ...(renderer.withAudio ? [AUDIO_ARG] : [])],
     },
   });
   setInterceptor({
@@ -148,8 +152,10 @@ async function openWindow({ source, renderer, tolerant, signal, onCreated }: Win
     window: win,
     useInnerProxy,
     stubMedia: renderer.deterministic,
+    headers: renderer.headers,
   });
   win.webContents.debugger.attach("1.3");
+  await serveStego(win.webContents.debugger);
   await onCreated?.(win);
 
   win.webContents.on("console-message", ({ level, message, lineNumber, sourceId }) => {

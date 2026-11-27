@@ -19,5 +19,7 @@ export declare class VideoToolboxEncoder implements Disposable {
     encode(bgraFrame: Frame, muxer: FormatMuxer): Promise<void>;
     flush(muxer: FormatMuxer): Promise<void>;
     [Symbol.dispose](): void;
+    /** VideoToolbox labels alpha premultiplied (alpha_channel_use_idc 1); the pipeline feeds it straight pixels (idc 0). */
+    private static straightAlpha;
     private drain;
 }

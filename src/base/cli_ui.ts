@@ -1,5 +1,6 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/05/26.
 
+import { formatWithOptions } from "node:util";
 import type { LoggerLike } from "./logging";
 
 const BAR_WIDTH = 40;
@@ -48,9 +49,9 @@ export class ProgressBar {
     this.render();
   }
 
-  log(line: string): void {
+  log(...messages: unknown[]): void {
     this.clear();
-    this._out.write(`${line}\n`);
+    this._out.write(`${formatWithOptions({ colors: this._tty }, ...messages)}\n`);
     this.redraw();
   }
 
@@ -77,19 +78,8 @@ export class ProgressBar {
   }
 }
 
-// Around each console.* call, clear the bar line then redraw — keeps native console coloring intact.
+// Every level writes to the bar's stream: console.info/debug go to stdout and would interleave with the bar.
 export function barLogger(bar: ProgressBar): LoggerLike {
-  const wrap =
-    <T extends (...a: unknown[]) => void>(fn: T) =>
-    (...args: unknown[]) => {
-      bar.clear();
-      fn(...args);
-      bar.redraw();
-    };
-  return {
-    debug: wrap(console.debug),
-    info: wrap(console.info),
-    warn: wrap(console.warn),
-    error: wrap(console.error),
-  };
+  const log = (...messages: unknown[]) => bar.log(...messages);
+  return { debug: log, info: log, warn: log, error: log };
 }

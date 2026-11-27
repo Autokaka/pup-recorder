@@ -1,19 +1,12 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/02/09.
 
-import { URL } from "node:url";
 import type { BrowserWindow } from "electron";
+import { isProxyTarget, proxiedUrl } from "../base/inner_proxy";
 import { ConcurrencyLimiter } from "../base/limiter";
 import { logger } from "../base/logging";
 import { WaitableEvent } from "../base/waitable_event";
 
 const TAG = "[Network]";
-
-const map = new Map([
-  [`jssz-boss.hdslb.com`, `jssz-boss.bilibili.co`], //
-  [`boss.hdslb.com`, `shjd-boss.bilibili.co`],
-]);
-
-const targets = new Set(map.values());
 
 const LOCAL_SCHEMES = ["pup:", "pup-frame:", "file:", "data:", "blob:", "chrome-extension:", "devtools:"];
 
@@ -26,33 +19,39 @@ function isLocalScheme(url: string): boolean {
   return false;
 }
 
-function isProxyTarget(url: string): boolean {
-  return url.startsWith("http") && targets.has(new URL(url).hostname);
-}
-
-export function proxiedUrl(url: string) {
-  if (!url.startsWith("http")) {
-    return url;
-  }
-  const parsed = new URL(url);
-  const target = map.get(parsed.hostname);
-  if (!target) {
-    return url;
-  }
-  parsed.hostname = target;
-  parsed.protocol = "http:";
-  return parsed.toString();
-}
-
 export interface NetworkOptions {
   source: string;
   window: BrowserWindow;
   useInnerProxy?: boolean;
   stubMedia?: boolean;
+  /** Added to requests same-origin with source. */
+  headers?: Record<string, string>;
 }
 
-export function setInterceptor({ source, window, useInnerProxy, stubMedia }: NetworkOptions) {
+function originOf(url: string): string | undefined {
+  try {
+    const { origin } = new URL(url);
+    return origin === "null" ? undefined : origin;
+  } catch {
+    return undefined;
+  }
+}
+
+export function setInterceptor({ source, window, useInnerProxy, stubMedia, headers }: NetworkOptions) {
   const req = window.webContents.session.webRequest;
+  const sourceOrigin = originOf(source);
+  if (headers && Object.keys(headers).length > 0 && sourceOrigin) {
+    // Header names are case-insensitive: drop Chromium's own before adding ours, or both get sent.
+    const names = new Set(Object.keys(headers).map((k) => k.toLowerCase()));
+    req.onBeforeSendHeaders(({ url, requestHeaders }, callback) => {
+      if (originOf(url) !== sourceOrigin) {
+        callback({ requestHeaders });
+        return;
+      }
+      const kept = Object.entries(requestHeaders).filter(([k]) => !names.has(k.toLowerCase()));
+      callback({ requestHeaders: { ...Object.fromEntries(kept), ...headers } });
+    });
+  }
   const limiter = new ConcurrencyLimiter(256);
   const events = new Map<string, WaitableEvent>();
 
@@ -95,7 +94,7 @@ export function setInterceptor({ source, window, useInnerProxy, stubMedia }: Net
         return Promise.resolve();
       }
       return wait(key, () => {
-        logger.warn(TAG, `maybe timeout:`, {
+        logger.debug(TAG, `maybe timeout:`, {
           key,
           url,
           proxied,
@@ -135,16 +134,14 @@ export function setInterceptor({ source, window, useInnerProxy, stubMedia }: Net
     const key = `${window.id}_${details.id}`;
     signal(key);
     const { url, method, error, resourceType } = details;
-    // Stubbed media downgrades: ERR_ABORTED is just the loader restarting onto the cross-scheme redirect.
-    const media = stubMedia && resourceType === "media";
-    const level = media ? (error === "net::ERR_ABORTED" ? "debug" : "warn") : "error";
-    logger[level](TAG, `error:`, { key, url, method, error, resourceType, source });
+    logger.debug(TAG, `error:`, { key, url, method, error, resourceType, source });
   });
 }
 
 export function unsetInterceptor(window: BrowserWindow) {
   const req = window.webContents.session.webRequest;
   req.onBeforeRequest(null);
+  req.onBeforeSendHeaders(null);
   req.onHeadersReceived(null);
   req.onCompleted(null);
   req.onErrorOccurred(null);
