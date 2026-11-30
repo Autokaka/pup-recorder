@@ -45,6 +45,7 @@ makeCLI({
       bar.finish(`summary → ${total} frames, ${options.width}x${options.height} @ ${options.fps}fps in ${sec}s`);
     } catch (e) {
       bar.finish(`error: ${e instanceof Error ? e.message : String(e)}`);
+      exitCode ||= 1;
     } finally {
       process.exit(exitCode);
     }
