@@ -1,5 +1,6 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/02/09.
 
+import { rm } from "node:fs/promises";
 import { logger } from "./base/logging";
 import { runElectronApp } from "./renderer/electron";
 import { checkHTML } from "./renderer/html_check";
@@ -138,6 +139,9 @@ export async function pup(source: string, options: Partial<PupOptions>): Promise
     return { ...summary, options: renderOpts };
   } catch (e) {
     handle.kill();
+    // A crashed or killed child cannot clean up, so the parent drops the partial outputs once it is gone.
+    await handle.wait.catch(() => {});
+    await Promise.all(outFiles.map((f) => rm(f, { force: true })));
     signal?.throwIfAborted();
     throw e;
   } finally {

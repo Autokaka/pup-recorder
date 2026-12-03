@@ -10,6 +10,7 @@ export interface VideoMeta {
     duration: number;
     /** Seconds of corrupt/empty leading content held on the first decodable frame. */
     leadGap: number;
+    alpha: boolean;
 }
 export interface OpenOptions {
     src: string;
@@ -22,16 +23,19 @@ export interface OpenOptions {
 }
 export declare class FrameServer {
     private readonly _useInnerProxy;
+    private readonly _hwDecode;
     private _sessions;
     private _probes;
     private _stubs;
+    private readonly _srcs;
     private _seq;
     private _closed;
-    constructor(_useInnerProxy: boolean);
+    constructor(_useInnerProxy: boolean, _hwDecode: boolean);
     open(opts: OpenOptions): Promise<VideoMeta>;
     stub(src: string): Promise<Buffer>;
     getFrame(id: string, idx: number): Promise<Buffer | undefined>;
     close(id: string): Promise<void>;
     private probeCached;
+    closeSessions(): Promise<void>;
     closeAll(): Promise<void>;
 }

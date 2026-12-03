@@ -36,7 +36,8 @@ export class DecodeSession {
 
   constructor(
     readonly meta: VideoMeta,
-    private readonly _src: string,
+    private readonly _src: () => string,
+    private readonly _hwDecode: boolean,
   ) {
     this._leadFrames = Math.round(meta.leadGap * meta.fps);
     this._keepCount = Math.max(KEEP_BEHIND, Math.floor(MEMORY_BUDGET / (meta.frameWidth * meta.frameHeight * 4)));
@@ -171,7 +172,13 @@ export class DecodeSession {
       this._want = from ?? 1; // a fresh pass paces off its own start, not the previous pass's tail demand
       // decodeFrames counts post-lead content frames, so a page-key target loses the lead offset.
       const contentFrom = from === undefined ? undefined : Math.max(1, from - this._leadFrames);
-      const stream = decodeFrames({ src: this._src, meta: this.meta, signal: this._ctrl.signal, fromIdx: contentFrom });
+      const stream = decodeFrames({
+        src: this._src(), // a re-open picks up the local copy once it lands
+        meta: this.meta,
+        signal: this._ctrl.signal,
+        fromIdx: contentFrom,
+        hwDecode: this._hwDecode,
+      });
       let stored = 0;
       for await (const { idx, buf } of stream) {
         if (this._closed || this._gen !== gen) {

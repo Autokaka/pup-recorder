@@ -2,8 +2,8 @@
 
 import { randomBytes } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { app } from "electron";
 import { Codec, FFmpegError, Frame } from "node-av";
 import { AV_PIX_FMT_YUV420P, AVERROR_EAGAIN, AVERROR_EOF } from "node-av/constants";
 import { FF_ENCODER_LIBVPX_VP9, makePacket, openVideoCtx } from "../../base/encoder/misc";
@@ -21,7 +21,8 @@ export async function encodeStubWebm({ width, height, duration }: StubEncodeOpti
   if (!codec) {
     throw new Error(`stub: encoder not found: ${FF_ENCODER_LIBVPX_VP9}`);
   }
-  const path = join(tmpdir(), `pup_stub_${randomBytes(8).toString("hex")}.webm`);
+  // userData is the per-process profile the parent wipes, so a killed encode leaves nothing behind.
+  const path = join(app.getPath("userData"), `stub_${randomBytes(8).toString("hex")}.webm`);
   try {
     {
       await using muxer = new FormatMuxer(path);

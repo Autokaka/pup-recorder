@@ -19,7 +19,7 @@ export const renderSchema = z.object({
   useInnerProxy: z.boolean().describe("Use bilibili inner proxy for resource access"),
   deterministic: z.boolean().describe("Render by frame rather than recording"),
   disableGpu: z.boolean().describe("Disable GPU rendering, may reduce performance but increase stability"),
-  disableHwCodec: z.boolean().describe("Disable hardware video encoder (NVENC/VideoToolbox), use software x265"),
+  disableHwCodec: z.boolean().describe("Disable hardware video encode and decode (NVENC/NVDEC/VideoToolbox)"),
   disableWebSecurity: z.boolean().describe("Drop the same-origin wall; required to record a local file"),
   ignoreCertificateErrors: z
     .boolean()

@@ -129,9 +129,9 @@ export async function openSession(hook: VideoHook, args: AttachArgs): Promise<Vi
       fire(video, "playing");
     }
   }
-  // Native re-attach resumes mid-clip; warm only fresh opens, or the 1..AHEAD prefetch fights the paints' position.
+  // Native re-attach resumes mid-clip; warm only fresh opens, from where the page's metadata handlers left the clock.
   if (!native) {
-    hook.cache.prefetch(state, 1, AHEAD);
+    hook.cache.prefetch(state, Math.max(1, Math.round(state.currentTime * meta.fps)), AHEAD);
   }
   return state;
 }

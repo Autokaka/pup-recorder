@@ -23,20 +23,23 @@ export function abortable<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
-// Callback may return the next interval (ms) to override the default for the following tick.
+// Ticks never overlap; callback may return the next interval (ms). Awaiting the stopper waits out a running tick.
 export function periodical(callback: (count: number) => Promise<number | undefined> | undefined, ms: number) {
   let token: NodeJS.Timeout;
   let closed = false;
+  let running: Promise<unknown> | undefined;
   async function tick(count: number) {
-    const next = await callback(count);
+    running = callback(count);
+    const next = (await running) as number | undefined;
     if (closed) {
       return;
     }
     token = setTimeout(() => tick(count + 1), next ?? ms);
   }
   token = setTimeout(() => tick(0), ms);
-  return () => {
+  return async () => {
     closed = true;
     clearTimeout(token);
+    await running?.catch(() => {});
   };
 }

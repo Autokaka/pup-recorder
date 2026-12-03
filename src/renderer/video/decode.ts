@@ -5,11 +5,13 @@ import { Decoder, FilterAPI } from "node-av/api";
 import {
   AV_CODEC_ID_VP8,
   AV_CODEC_ID_VP9,
+  AV_PIX_FMT_NV12,
   AVMEDIA_TYPE_VIDEO,
   AVSEEK_FLAG_BACKWARD,
   FF_DECODER_LIBVPX_VP8,
   FF_DECODER_LIBVPX_VP9,
 } from "node-av/constants";
+import { hwDecodeDevice } from "../../base/hwaccel";
 import { logger } from "../../base/logging";
 import type { VideoMeta } from "./frame_server";
 import { openInput } from "./open";
@@ -27,10 +29,42 @@ export interface DecodeFramesOptions {
   signal: AbortSignal;
   /** 1-based content frame to resume decoding from; a failed seek falls back to decoding the whole head. */
   fromIdx?: number;
+  /** Decode on VideoToolbox/CUDA first; alpha sources stay in software, hardware failure resumes in software. */
+  hwDecode?: boolean;
 }
 
 // Decode a source to fps-resampled, display-scaled, tight-RGBA frames (idx = 1-based content position past the lead gap). Consumer backpressure is just pulling slower.
-export async function* decodeFrames({ src, meta, signal, fromIdx }: DecodeFramesOptions): AsyncGenerator<DecodedFrame> {
+export async function* decodeFrames(opts: DecodeFramesOptions): AsyncGenerator<DecodedFrame> {
+  if (!opts.hwDecode || opts.meta.alpha) {
+    yield* decodePass(opts, false);
+    return;
+  }
+  let last = 0;
+  try {
+    for await (const frame of decodePass(opts, true)) {
+      last = frame.idx;
+      yield frame;
+    }
+    if (last > 0) {
+      return;
+    }
+    logger.warn(TAG, "hardware decoded no frames, retrying in software");
+  } catch (e) {
+    if (opts.signal.aborted) {
+      throw e;
+    }
+    logger.warn(
+      TAG,
+      `hardware decode failed after frame ${last}, resuming in software: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
+  yield* decodePass(last > 0 ? { ...opts, fromIdx: last + 1 } : opts, false);
+}
+
+async function* decodePass(
+  { src, meta, signal, fromIdx }: DecodeFramesOptions,
+  hwDecode: boolean,
+): AsyncGenerator<DecodedFrame> {
   await using input = await openInput(src, signal);
   let resumeAt: number | undefined;
   if (fromIdx !== undefined && fromIdx > 1) {
@@ -47,9 +81,15 @@ export async function* decodeFrames({ src, meta, signal, fromIdx }: DecodeFrames
   }
   // Two threads per stream: many streams decode concurrently, and auto (cores+1 each) exhausted thread creation with EAGAIN.
   const alpha = alphaDecoder(stream);
+  // Hardware frames download as NV12, so the filter graph below is the same for both paths.
+  const hw = hwDecode ? hwDecodeDevice.value : null;
   using dec = alpha
     ? await Decoder.create(stream, alpha, { signal, threadCount: 2 })
-    : await Decoder.create(stream, { signal, threadCount: 2 });
+    : await Decoder.create(stream, {
+        signal,
+        threadCount: 2,
+        ...(hw && { hardware: hw, rescale: { pixelFormat: AV_PIX_FMT_NV12 } }),
+      });
   const { frameWidth, frameHeight, width, height, fps } = meta;
   const scale = frameWidth !== width || frameHeight !== height ? `scale=${frameWidth}:${frameHeight},` : "";
   // Odd native widths (1922 etc) have no NEON swscale path; pad-right to 16-aligned and trim in packRgba.

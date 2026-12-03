@@ -4,6 +4,7 @@ import { proxiedUrl } from "../../base/inner_proxy";
 import { useRetry } from "../../base/retry";
 import { DecodeSession } from "./decode_session";
 import { type ProbeResult, probe } from "./probe";
+import { SrcCache } from "./src_cache";
 import { encodeStubWebm } from "./stub";
 
 export interface VideoMeta {
@@ -18,6 +19,7 @@ export interface VideoMeta {
   duration: number;
   /** Seconds of corrupt/empty leading content held on the first decodable frame. */
   leadGap: number;
+  alpha: boolean;
 }
 
 export interface OpenOptions {
@@ -34,11 +36,15 @@ export class FrameServer {
   private _sessions = new Map<string, DecodeSession>();
   private _probes = new Map<string, Promise<ProbeResult>>();
   private _stubs = new Map<string, Promise<Buffer>>();
+  private readonly _srcs = new SrcCache();
   private _seq = 0;
   private _closed = false;
 
   // -d decode bypasses the window interceptor, so it remaps hosts itself when the inner proxy is on.
-  constructor(private readonly _useInnerProxy: boolean) {}
+  constructor(
+    private readonly _useInnerProxy: boolean,
+    private readonly _hwDecode: boolean,
+  ) {}
 
   // One session per <video> element: a session is a single playback head, so same-src elements must not share it.
   async open(opts: OpenOptions): Promise<VideoMeta> {
@@ -67,8 +73,10 @@ export class FrameServer {
       fps: opts.fps,
       duration: info.duration,
       leadGap: info.leadGap,
+      alpha: info.alpha,
     };
-    this._sessions.set(meta.id, new DecodeSession(meta, src));
+    this._srcs.prefetch(src);
+    this._sessions.set(meta.id, new DecodeSession(meta, () => this._srcs.resolve(src), this._hwDecode));
     return meta;
   }
 
@@ -119,11 +127,17 @@ export class FrameServer {
     return p;
   }
 
-  async closeAll(): Promise<void> {
-    this._closed = true;
+  // A closed window never sends its close requests, so the warmup's sessions would keep decoding beside the real load.
+  async closeSessions(): Promise<void> {
     const sessions = [...this._sessions.values()];
     this._sessions.clear();
     await Promise.all(sessions.map((s) => s.close()));
+  }
+
+  async closeAll(): Promise<void> {
+    this._closed = true;
+    await this.closeSessions();
+    await this._srcs[Symbol.asyncDispose]();
   }
 }
 

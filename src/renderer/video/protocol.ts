@@ -15,9 +15,13 @@ const CORS_HEADERS: Record<string, string> = {
   "access-control-allow-headers": "*",
 };
 
+export interface FrameProtocol extends AsyncDisposable {
+  closeSessions(): Promise<void>;
+}
+
 // Must be called after app is ready. Deterministic-only (real-time videos self-tick, no frame protocol).
-export function useFrameProtocol(useInnerProxy: boolean): AsyncDisposable {
-  const fs = new FrameServer(useInnerProxy);
+export function useFrameProtocol(useInnerProxy: boolean, hwDecode: boolean): FrameProtocol {
+  const fs = new FrameServer(useInnerProxy, hwDecode);
   protocol.handle(SCHEME, async (req) => {
     if (req.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -63,6 +67,7 @@ export function useFrameProtocol(useInnerProxy: boolean): AsyncDisposable {
     }
   });
   return {
+    closeSessions: () => fs.closeSessions(),
     [Symbol.asyncDispose]: async () => {
       protocol.unhandle(SCHEME);
       await fs.closeAll();

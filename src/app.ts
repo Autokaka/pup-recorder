@@ -1,7 +1,7 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/01/30.
 
 import { ok } from "node:assert";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { app, Menu } from "electron";
 import { startElectronCrashReporter } from "./base/crash";
@@ -67,8 +67,6 @@ makeCLI({
     } catch (e) {
       const error = e as Error;
       const m = error.stack ?? error.message ?? String(e ?? "unknown error");
-      // A failed recording leaves at most a header and a trailer, which no consumer can decode.
-      await Promise.all(options.outFiles.map((out) => rm(out, { force: true })));
       await ipc.writeError(m);
     } finally {
       exiting = true;

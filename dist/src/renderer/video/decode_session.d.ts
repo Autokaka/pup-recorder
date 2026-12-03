@@ -2,6 +2,7 @@ import type { VideoMeta } from "./frame_server";
 export declare class DecodeSession {
     readonly meta: VideoMeta;
     private readonly _src;
+    private readonly _hwDecode;
     private _buf;
     private _ready;
     private _want;
@@ -18,7 +19,7 @@ export declare class DecodeSession {
     private _seekTo?;
     private _passFrom;
     private readonly _pumpDone;
-    constructor(meta: VideoMeta, _src: string);
+    constructor(meta: VideoMeta, _src: () => string, _hwDecode: boolean);
     getFrame(raw: number): Promise<Buffer | undefined>;
     private mustRepoint;
     close(): Promise<void>;

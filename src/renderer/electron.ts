@@ -28,7 +28,7 @@ export async function runElectronApp({ args }: RunElectronAppOptions) {
   // Lazy: electron's entry throws if the binary is absent, so util-only consumers must not load it at import time.
   const { default: electron } = await import("electron");
   const opts = await electronOpts(args);
-  // Per-process profile: isolates this call's Chromium cache (warmup windows share it via defaultSession), wiped on exit.
+  // Per-process profile: isolates this call's Chromium cache (warmup windows share it via defaultSession), wiped on close.
   const profileDir = await mkdtemp(join(tmpdir(), "pup-profile-"));
   const electronArgs = opts.map((a) => `--${a}`);
   electronArgs.push(`--user-data-dir=${profileDir}`);
@@ -39,9 +39,11 @@ export async function runElectronApp({ args }: RunElectronAppOptions) {
   const cmd = [electron, ...electronArgs, pupApp].join(" ");
   logger.debug(TAG, cmd);
 
-  const env: NodeJS.ProcessEnv = { ...process.env, RUST_BACKTRACE: "full" };
+  // node-av reads/decodes/encodes on the libuv pool; a stalled Range read holds a thread, so 4 starve the encoder.
+  const env: NodeJS.ProcessEnv = { UV_THREADPOOL_SIZE: "64", ...process.env, RUST_BACKTRACE: "full" };
   const handle = exec(cmd, { stdio: ["ignore", "pipe", "pipe", "ipc"], env });
-  handle.process.once("exit", () => {
+  // close, not exit: a failed spawn emits error + close only.
+  handle.process.once("close", () => {
     try {
       rmSync(profileDir, { recursive: true, force: true });
     } catch (e) {
